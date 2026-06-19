@@ -1,0 +1,17 @@
+{
+  "deny_commands": [
+    "rm",
+    "sudo",
+    "chmod",
+    "chown"
+  ],
+  "allow_commands": [
+    "pwd",
+    "ls",
+    "python3",
+    "pytest",
+    "rg",
+    "git"
+  ],
+  "notes": "Deny wins. This JSON file is the lightweight CodeWhale-style hook policy for local experiments."
+}

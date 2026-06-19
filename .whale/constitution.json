@@ -1,0 +1,19 @@
+{
+  "authority_order": [
+    "current_user_request",
+    "workspace_AGENTS_md",
+    "project_constitution",
+    "fresh_tool_evidence",
+    "older_memory"
+  ],
+  "invariants": [
+    "Do not modify files outside the selected workspace.",
+    "Prefer evidence from files and command output over guesses.",
+    "Keep changes small and verify them.",
+    "Treat DeepSeek as a replaceable model behind the harness."
+  ],
+  "verification": [
+    "Run a focused command after changing runtime code.",
+    "Record reports and raw evidence under reports/ or sessions/."
+  ]
+}

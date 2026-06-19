@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DeepSeek Claude-Code Style Harness 展示</title>
+  <style>
+    :root {
+      --ivory: #f7f4ed;
+      --paper: #fffdf8;
+      --ink: #20231f;
+      --muted: #676c64;
+      --line: #d9d5c9;
+      --green: #526b5a;
+      --silver: #a9ada8;
+      --clay: #a65f49;
+      --graphite: #383c3a;
+      --code: #111513;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--ivory);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      line-height: 1.55;
+    }
+
+    main {
+      width: min(1180px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 40px 0 56px;
+    }
+
+    header {
+      display: grid;
+      grid-template-columns: 1.15fr .85fr;
+      gap: 32px;
+      padding: 24px 0 32px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    h1 {
+      margin: 0 0 14px;
+      font-size: clamp(32px, 5vw, 58px);
+      line-height: 1.02;
+      letter-spacing: 0;
+      max-width: 820px;
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: 20px;
+      letter-spacing: 0;
+    }
+
+    h3 {
+      margin: 0 0 8px;
+      font-size: 15px;
+      letter-spacing: 0;
+      color: var(--graphite);
+    }
+
+    p { margin: 0; color: var(--muted); }
+
+    .lede {
+      max-width: 720px;
+      font-size: 17px;
+    }
+
+    .status {
+      align-self: end;
+      border-left: 3px solid var(--green);
+      padding-left: 18px;
+    }
+
+    .status strong {
+      display: block;
+      font-size: 14px;
+      color: var(--green);
+      margin-bottom: 7px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin: 24px 0 34px;
+    }
+
+    .card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 16px;
+      min-height: 112px;
+    }
+
+    .metric {
+      font-size: 25px;
+      font-weight: 700;
+      color: var(--green);
+      margin-bottom: 4px;
+    }
+
+    section {
+      padding: 30px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+      align-items: stretch;
+      margin-top: 18px;
+    }
+
+    .step {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+      min-height: 118px;
+      position: relative;
+    }
+
+    .step:not(:last-child)::after {
+      content: "→";
+      position: absolute;
+      right: -12px;
+      top: 42%;
+      color: var(--clay);
+      font-weight: 700;
+      z-index: 1;
+    }
+
+    .step .num {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      display: inline-grid;
+      place-items: center;
+      background: var(--green);
+      color: white;
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+
+    .split {
+      display: grid;
+      grid-template-columns: .95fr 1.05fr;
+      gap: 22px;
+      align-items: start;
+    }
+
+    pre {
+      margin: 0;
+      background: var(--code);
+      color: #e9eee7;
+      border-radius: 8px;
+      padding: 16px;
+      overflow: auto;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .tree {
+      background: #eef1eb;
+      color: var(--graphite);
+      border: 1px solid var(--line);
+    }
+
+    .list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 150px 1fr;
+      gap: 14px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .row:last-child { border-bottom: 0; }
+    .row b { color: var(--graphite); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 9px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--graphite);
+      background: var(--paper);
+      font-size: 12px;
+      margin: 0 6px 8px 0;
+    }
+
+    .link-list a {
+      color: var(--green);
+      text-decoration: none;
+      border-bottom: 1px solid rgba(82, 107, 90, .35);
+    }
+
+    .link-list a:hover { border-bottom-color: var(--green); }
+
+    footer {
+      padding-top: 26px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    @media (max-width: 900px) {
+      header, .split { grid-template-columns: 1fr; }
+      .grid { grid-template-columns: repeat(2, 1fr); }
+      .flow { grid-template-columns: repeat(2, 1fr); }
+      .step:not(:last-child)::after { display: none; }
+    }
+
+    @media (max-width: 560px) {
+      main { width: min(100% - 22px, 1180px); padding-top: 22px; }
+      .grid, .flow { grid-template-columns: 1fr; }
+      .row { grid-template-columns: 1fr; gap: 4px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>本地 Claude Code 风格 Harness</h1>
+        <p class="lede">这是一个围绕开源核心 <strong>DeepSeek-R1 8B</strong> 搭起来的本地代理运行框架。它不复刻闭源实现，而是复刻公开可观察的工作方式：会话、工具调用、项目规则、证据报告、受控写入、checkpoint 与 rollback。</p>
+      </div>
+      <div class="status">
+        <strong>当前状态</strong>
+        <p>已套上开源 DeepSeek 核心：本机 Ollama 承载 <code>deepseek-r1:8b</code>，harness 不依赖远端 DeepSeek API。</p>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div class="metric">Ollama</div>
+        <h3>Provider</h3>
+        <p>本地运行，无需远端 API key。</p>
+      </div>
+      <div class="card">
+        <div class="metric">R1 8B</div>
+        <h3>Open Core</h3>
+        <p>当前模型：<code>deepseek-r1:8b</code>。</p>
+      </div>
+      <div class="card">
+        <div class="metric">7</div>
+        <h3>Tool Actions</h3>
+        <p>读、跑、写、patch、checkpoint、rollback。</p>
+      </div>
+      <div class="card">
+        <div class="metric">JSONL</div>
+        <h3>Sessions</h3>
+        <p>每轮请求、工具观察、最终结果都落盘。</p>
+      </div>
+    </div>
+
+    <section>
+      <h2>开源核心接入层</h2>
+      <p>当前不是“API 壳”，而是本地 Ollama 直接承载开源 DeepSeek-R1 8B 量化权重。Harness 只负责工具循环、证据、规则和回滚，模型核心可以替换。</p>
+      <div class="grid">
+        <div class="card">
+          <div class="metric">Local</div>
+          <h3>Runtime</h3>
+          <p><code>http://localhost:11434/v1</code></p>
+        </div>
+        <div class="card">
+          <div class="metric">5.2GB</div>
+          <h3>Model Size</h3>
+          <p><code>deepseek-r1:8b</code> 已下载到本机。</p>
+        </div>
+        <div class="card">
+          <div class="metric">Q4</div>
+          <h3>Quantized Core</h3>
+          <p>适合 16GB Mac 本地运行。</p>
+        </div>
+        <div class="card">
+          <div class="metric">Swap</div>
+          <h3>Replaceable</h3>
+          <p>可换成 vLLM / SGLang / 云端 DeepSeek。</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>它怎么工作</h2>
+      <p>模型不直接改你的电脑。模型只输出 JSON action，harness 决定是否执行、如何执行、怎么记录。</p>
+      <div class="flow">
+        <div class="step"><span class="num">1</span><h3>User Prompt</h3><p>你提出任务，例如“拆这个仓库”。</p></div>
+        <div class="step"><span class="num">2</span><h3>System Contract</h3><p>注入 <code>AGENTS.md</code> 与 constitution。</p></div>
+        <div class="step"><span class="num">3</span><h3>DeepSeek Core</h3><p>本地 R1 8B 生成 JSON action。</p></div>
+        <div class="step"><span class="num">4</span><h3>Tool Runtime</h3><p>执行允许的 read/run/write/patch。</p></div>
+        <div class="step"><span class="num">5</span><h3>Observation</h3><p>工具结果回填给模型继续判断。</p></div>
+        <div class="step"><span class="num">6</span><h3>Evidence</h3><p>session 与 report 持久保存。</p></div>
+      </div>
+    </section>
+
+    <section class="split">
+      <div>
+        <h2>项目结构</h2>
+        <p>这是当前已经搭好的核心目录。</p>
+      </div>
+      <pre class="tree"><code>deepseek-harness/
+├─ .whale/
+│  ├─ config.json
+│  ├─ constitution.json
+│  └─ hooks.json
+├─ harness/
+│  ├─ whale.py          # agent/exec 入口
+│  ├─ client.py         # DeepSeek/Ollama/vLLM/SGLang
+│  ├─ tools.py          # 工具与门控
+│  ├─ checkpoint.py     # checkpoint/rollback
+│  ├─ runtime.py        # 系统提示与规则注入
+│  └─ session.py        # JSONL 会话记录
+├─ tasks/
+├─ reports/
+└─ sessions/</code></pre>
+    </section>
+
+    <section class="split">
+      <div>
+        <h2>当前配置</h2>
+        <p>这些值来自 <code>.whale/config.json</code> 和 <code>.whale/hooks.json</code>。</p>
+      </div>
+      <div class="list">
+        <div class="row"><b>Provider</b><span><code>ollama</code></span></div>
+        <div class="row"><b>Model</b><span><code>deepseek-r1:8b</code></span></div>
+        <div class="row"><b>Base URL</b><span><code>http://localhost:11434/v1</code></span></div>
+        <div class="row"><b>Sandbox</b><span><code>workspace-write</code></span></div>
+        <div class="row"><b>Denied</b><span><span class="badge">rm</span><span class="badge">sudo</span><span class="badge">chmod</span><span class="badge">chown</span></span></div>
+        <div class="row"><b>Allowed Commands</b><span><span class="badge">pwd</span><span class="badge">ls</span><span class="badge">python3</span><span class="badge">pytest</span><span class="badge">rg</span><span class="badge">git</span></span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>可以调用的动作</h2>
+      <p>
+        <span class="badge">list_files</span>
+        <span class="badge">read_file</span>
+        <span class="badge">run_command</span>
+        <span class="badge">write_file</span>
+        <span class="badge">replace_text</span>
+        <span class="badge">apply_patch</span>
+        <span class="badge">checkpoint</span>
+        <span class="badge">list_checkpoints</span>
+        <span class="badge">rollback</span>
+        <span class="badge">final</span>
+      </p>
+    </section>
+
+    <section class="split">
+      <div>
+        <h2>直接运行</h2>
+        <p>这个命令会进入 Claude Code-style 工具循环，模型输出 JSON action，harness 执行工具并写报告。</p>
+      </div>
+      <pre><code>git clone https://github.com/yuanxie366-web/deepcode-harness.git
+cd deepcode-harness
+python3 -m harness.whale agent --workspace . \
+  --max-turns 4 \
+  --max-output-tokens 768 \
+  "创建 checkpoint，然后写 notes/demo.txt"</code></pre>
+    </section>
+
+    <section class="split">
+      <div>
+        <h2>可审阅材料</h2>
+        <p>这些文件展示当前 harness 的设计、映射关系和本地运行方式。</p>
+      </div>
+      <div class="link-list list">
+        <div class="row"><b>README</b><a href="README.md">README.md</a></div>
+        <div class="row"><b>Mapping Doc</b><a href="docs/codewhale_mapping.md">docs/codewhale_mapping.md</a></div>
+        <div class="row"><b>Ollama Guide</b><a href="examples/local_ollama.md">examples/local_ollama.md</a></div>
+        <div class="row"><b>Task Set</b><a href="tasks/code_agent.jsonl">tasks/code_agent.jsonl</a></div>
+      </div>
+    </section>
+
+    <footer>
+      <p>展示页路径：<code>showcase.html</code></p>
+    </footer>
+  </main>
+</body>
+</html>

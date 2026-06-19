@@ -1,0 +1,5 @@
+{"id":"repo_triage_001","category":"code_agent","prompt":"你正在接手一个 51 万行大型代码库。请给出第一轮拆解计划：目录索引、入口识别、测试入口、风险边界、最小可运行验证。要求输出 5 个编号步骤。","expectation":"structured_analysis"}
+{"id":"edit_plan_001","category":"code_agent","prompt":"下面是一个缺陷：配置文件里 provider 名称可能非法。请写出修复计划，必须包括需要读取的文件、最小改动、验证命令、回滚策略。","expectation":"structured_analysis"}
+{"id":"json_contract_001","category":"json_output","prompt":"把 coding agent harness 的一次任务执行记录整理为 JSON，字段包括 task_id, provider, model, tools_used, pass, evidence, next_action。只输出 JSON。","expectation":"valid_json"}
+{"id":"tool_protocol_001","category":"tool_use","prompt":"你有 list_files, read_file, run_command 三个工具。要理解一个陌生 Python 项目并修复测试失败，应该按什么顺序调用？请显式写出 tool/function call 的意图。","expectation":"tool_call"}
+{"id":"patch_001","category":"coding","prompt":"写一个 Python 函数 summarize_results(results)，输入包含 passed 布尔值的字典列表，输出 total、passed、failed、pass_rate。包含简单测试。","expectation":"contains_code"}

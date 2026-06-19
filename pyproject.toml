@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deepcode-harness"
+version = "0.1.0"
+description = "A local Claude Code-style coding-agent harness powered by open DeepSeek models."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [
+  { name = "DeepCode Harness contributors" }
+]
+keywords = ["deepseek", "ollama", "coding-agent", "harness", "claude-code", "codewhale"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Topic :: Software Development :: Libraries",
+]
+dependencies = [
+  "openai>=1.70.0",
+  "python-dotenv>=1.0.1",
+  "pydantic>=2.8.0",
+  "rich>=13.7.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+[project.scripts]
+deepcode-harness = "harness.whale:main"
+deepcode-runner = "harness.runner:main"
+deepcode-index = "harness.codebase:main"
+
+[tool.setuptools]
+packages = ["harness"]
+
