@@ -9,6 +9,17 @@ from harness.checkpoint import create_checkpoint, list_checkpoints, rollback_che
 
 ALLOWED_COMMANDS = {"pwd", "ls", "pytest", "python", "python3"}
 DEFAULT_DENY_COMMANDS = {"rm", "sudo", "chmod", "chown"}
+DEFAULT_IGNORE_DIRS = {
+    ".git",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    "__pycache__",
+    ".venv",
+    "node_modules",
+    "reports",
+    "sessions",
+}
 
 
 def load_hook_policy(cwd: str = ".") -> tuple[set[str], set[str]]:
@@ -24,7 +35,15 @@ def load_hook_policy(cwd: str = ".") -> tuple[set[str], set[str]]:
 
 def list_files(root: str = ".") -> list[str]:
     base = Path(root).resolve()
-    return [str(path.relative_to(base)) for path in base.rglob("*") if path.is_file()]
+    files: list[str] = []
+    for path in base.rglob("*"):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(base)
+        if any(part in DEFAULT_IGNORE_DIRS for part in rel.parts):
+            continue
+        files.append(str(rel))
+    return files
 
 
 def read_file(path: str) -> str:

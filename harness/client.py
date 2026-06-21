@@ -19,6 +19,7 @@ class DeepSeekConfig:
     base_url: str = DEFAULT_BASE_URL
     model: str = DEFAULT_MODEL
     provider: str = "deepseek"
+    request_timeout_seconds: float = 120.0
 
 
 @dataclass(frozen=True)
@@ -57,7 +58,12 @@ PROVIDERS = {
 }
 
 
-def load_config(provider: str | None = None, model: str | None = None, base_url: str | None = None) -> DeepSeekConfig:
+def load_config(
+    provider: str | None = None,
+    model: str | None = None,
+    base_url: str | None = None,
+    request_timeout_seconds: float | None = None,
+) -> DeepSeekConfig:
     load_dotenv()
     provider_name = (provider or os.environ.get("DEEPSEEK_PROVIDER") or "deepseek").strip()
     if provider_name not in PROVIDERS:
@@ -75,6 +81,9 @@ def load_config(provider: str | None = None, model: str | None = None, base_url:
         base_url=(base_url or os.environ.get("DEEPSEEK_BASE_URL") or preset.base_url).strip(),
         model=(model or os.environ.get("DEEPSEEK_MODEL") or preset.default_model).strip(),
         provider=provider_name,
+        request_timeout_seconds=float(
+            request_timeout_seconds or os.environ.get("DEEPSEEK_REQUEST_TIMEOUT_SECONDS") or 120
+        ),
     )
 
 
@@ -140,7 +149,7 @@ def ollama_chat(
         method="POST",
     )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(request, timeout=300) as response:
+    with opener.open(request, timeout=config.request_timeout_seconds) as response:
         data = json.loads(response.read().decode("utf-8"))
 
     message = data.get("message") or {}
@@ -158,8 +167,14 @@ def complete(
     response_format: dict[str, str] | None = None,
     temperature: float | None = None,
     max_output_tokens: int | None = None,
+    request_timeout_seconds: float | None = None,
 ) -> tuple[str, int | None, int | None, DeepSeekConfig]:
-    config = load_config(provider=provider, model=model, base_url=base_url)
+    config = load_config(
+        provider=provider,
+        model=model,
+        base_url=base_url,
+        request_timeout_seconds=request_timeout_seconds,
+    )
     active_model = model or config.model
     if config.provider == "ollama":
         output, input_tokens, output_tokens = ollama_chat(

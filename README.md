@@ -38,7 +38,7 @@ source .venv/bin/activate
 pip install -e .
 
 python -m harness.runner --tasks tasks/sample.jsonl --dry-run
-python -m harness.whale doctor --workspace .
+python -m harness.whale doctor --workspace . --strict
 ```
 
 ## Run With Local DeepSeek
@@ -52,9 +52,12 @@ ollama pull deepseek-r1:8b
 Run one Claude Code-style agent loop:
 
 ```bash
+python -m harness.whale doctor --workspace . --strict
 python -m harness.whale agent --workspace . --max-turns 4 --max-output-tokens 768 \
   "Inspect this repository, create a checkpoint, and explain the safest first improvement."
 ```
+
+`doctor` checks the local harness files, Git, Ollama, the Ollama HTTP server, and whether the configured DeepSeek model is installed.
 
 Run a focused benchmark task:
 
@@ -64,7 +67,8 @@ python -m harness.runner \
   --model deepseek-r1:8b \
   --tasks tasks/code_agent.jsonl \
   --task-id repo_triage_001 \
-  --max-output-tokens 512
+  --max-output-tokens 512 \
+  --request-timeout-seconds 120
 ```
 
 ## Run With Hosted DeepSeek

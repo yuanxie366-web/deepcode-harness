@@ -57,6 +57,7 @@ def run_task(
     dry_run: bool,
     temperature: float | None,
     max_output_tokens: int | None,
+    request_timeout_seconds: float | None,
 ) -> TaskResult:
     started = time.perf_counter()
     output = ""
@@ -78,6 +79,7 @@ def run_task(
                 response_format=response_format,
                 temperature=temperature,
                 max_output_tokens=max_output_tokens,
+                request_timeout_seconds=request_timeout_seconds,
             )
             active_model = active_model or config.model
     except Exception as exc:
@@ -161,6 +163,7 @@ def main() -> None:
     parser.add_argument("--base-url", default=None)
     parser.add_argument("--temperature", type=float, default=None)
     parser.add_argument("--max-output-tokens", type=int, default=512)
+    parser.add_argument("--request-timeout-seconds", type=float, default=120)
     parser.add_argument("--out", default="reports/runs")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -181,6 +184,7 @@ def main() -> None:
             dry_run=args.dry_run,
             temperature=args.temperature,
             max_output_tokens=args.max_output_tokens,
+            request_timeout_seconds=args.request_timeout_seconds,
         )
         for task in tasks
     ]

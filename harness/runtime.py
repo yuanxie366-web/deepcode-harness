@@ -84,6 +84,9 @@ Allowed actions:
 - {"thought":"why","action":"final","args":{"answer":"final user-facing answer in Chinese"}}
 
 Rules:
+- Output only the JSON object. Do not explain outside JSON, even when uncertain.
+- If you are confused or blocked, return a final action that says what evidence is missing.
+- If the user names a readable file, call read_file for that file before final.
 - Use tools for evidence before claiming facts about this workspace.
 - Create a checkpoint before write_file, replace_text, apply_patch, or any risky command.
 - Keep commands focused and non-destructive.
@@ -116,6 +119,7 @@ def write_default_project_files(workspace: Path) -> list[Path]:
             "approval_policy": "never",
             "sandbox_mode": "workspace-write",
             "max_output_tokens": 512,
+            "request_timeout_seconds": 120,
             "sessions_dir": "sessions",
             "reports_dir": "reports/whale",
         }

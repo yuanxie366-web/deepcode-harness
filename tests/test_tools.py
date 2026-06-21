@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from harness.tools import dispatch_tool
+from harness.tools import list_files
 
 
 class ToolsTest(unittest.TestCase):
@@ -37,7 +38,19 @@ class ToolsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 dispatch_tool("run_command", {"command": ["rm", "-rf", "x"]}, workspace=tmp)
 
+    def test_list_files_skips_runtime_noise(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text("ok", encoding="utf-8")
+            (root / ".git" / "objects").mkdir(parents=True)
+            (root / ".git" / "objects" / "abc").write_text("noise", encoding="utf-8")
+            (root / "sessions").mkdir()
+            (root / "sessions" / "run.jsonl").write_text("noise", encoding="utf-8")
+            (root / "reports" / "runs").mkdir(parents=True)
+            (root / "reports" / "runs" / "run.md").write_text("noise", encoding="utf-8")
+
+            self.assertEqual(list_files(tmp), ["README.md"])
+
 
 if __name__ == "__main__":
     unittest.main()
-

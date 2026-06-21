@@ -5,6 +5,7 @@
   "approval_policy": "never",
   "sandbox_mode": "workspace-write",
   "max_output_tokens": 512,
+  "request_timeout_seconds": 120,
   "sessions_dir": "sessions",
   "reports_dir": "reports/whale"
 }

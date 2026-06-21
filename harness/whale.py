@@ -2,8 +2,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
+import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from rich.console import Console
@@ -18,7 +23,7 @@ console = Console()
 
 
 JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.S)
-JSON_OBJECT_RE = re.compile(r"\{.*?\}", re.S)
+FILE_REF_RE = re.compile(r"(?<![\w./-])[\w./-]+\.(?:md|txt|py|json|toml|ya?ml|html|css|js)(?![\w./-])", re.I)
 
 
 def load_project_config(workspace: Path) -> dict[str, object]:
@@ -26,6 +31,71 @@ def load_project_config(workspace: Path) -> dict[str, object]:
     if not path.exists():
         return {}
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def ollama_api_base(base_url: object | None) -> str:
+    text = str(base_url or "http://localhost:11434/v1").strip()
+    return text.removesuffix("/v1").rstrip("/")
+
+
+def fetch_ollama_models(base_url: object | None, timeout: float = 2.0) -> tuple[list[str], str | None]:
+    url = f"{ollama_api_base(base_url)}/api/tags"
+    request = urllib.request.Request(url, method="GET")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
+        return [], str(exc)
+    models = data.get("models") or []
+    names = []
+    for item in models:
+        if isinstance(item, dict):
+            name = item.get("name") or item.get("model")
+            if isinstance(name, str):
+                names.append(name)
+    return sorted(names), None
+
+
+def check_status(ok: bool, label: str, detail: str) -> dict[str, object]:
+    return {"ok": ok, "label": label, "detail": detail}
+
+
+def collect_doctor_checks(workspace: Path, config: dict[str, object]) -> list[dict[str, object]]:
+    provider = str(config.get("provider") or "ollama")
+    model = str(config.get("model") or "deepseek-r1:8b")
+    checks: list[dict[str, object]] = []
+
+    whale_dir = workspace / ".whale"
+    checks.append(check_status(whale_dir.exists(), ".whale project files", str(whale_dir)))
+    checks.append(check_status(shutil.which("git") is not None, "git", "required for patches and checkpoints"))
+    checks.append(check_status((workspace / ".git").exists(), "git repository", "recommended for clean diffs"))
+
+    if provider == "ollama":
+        ollama_path = shutil.which("ollama")
+        checks.append(check_status(ollama_path is not None, "ollama cli", ollama_path or "install Ollama first"))
+        names, error = fetch_ollama_models(config.get("base_url"))
+        checks.append(
+            check_status(
+                error is None,
+                "ollama server",
+                ollama_api_base(config.get("base_url")) if error is None else error,
+            )
+        )
+        checks.append(
+            check_status(
+                model in names,
+                f"model {model}",
+                "installed" if model in names else f"run: ollama pull {model}",
+            )
+        )
+    elif provider == "deepseek":
+        api_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+        checks.append(check_status(bool(api_key), "DEEPSEEK_API_KEY", "set" if api_key else "missing"))
+    else:
+        checks.append(check_status(True, f"provider {provider}", "custom OpenAI-compatible endpoint"))
+
+    return checks
 
 
 def write_markdown_report(
@@ -70,7 +140,16 @@ def parse_action(output: str) -> dict[str, object] | None:
     text = output.strip()
     candidates = [text]
     candidates.extend(JSON_FENCE_RE.findall(text))
-    candidates.extend(match.group(0) for match in JSON_OBJECT_RE.finditer(text))
+    decoder = json.JSONDecoder()
+    for index, char in enumerate(text):
+        if char != "{":
+            continue
+        try:
+            data, _ = decoder.raw_decode(text[index:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict):
+            candidates.append(json.dumps(data))
     for candidate in candidates:
         try:
             data = json.loads(candidate)
@@ -79,6 +158,60 @@ def parse_action(output: str) -> dict[str, object] | None:
         if isinstance(data, dict) and "action" in data:
             return data
     return None
+
+
+def infer_read_only_action(prompt: str, raw_output: str) -> dict[str, object] | None:
+    text = raw_output.lower()
+    if "read_file" not in text and "read " not in text and "读取" not in raw_output:
+        return None
+    for match in FILE_REF_RE.finditer(prompt):
+        path = match.group(0).lstrip("./")
+        if path:
+            return {"thought": "read named file for evidence", "action": "read_file", "args": {"path": path}}
+    return None
+
+
+def repair_action_output(
+    provider: str,
+    model: str,
+    base_url: object | None,
+    prompt: str,
+    raw_output: str,
+    temperature: float | None,
+    request_timeout_seconds: float,
+) -> tuple[dict[str, object] | None, str, int | None, int | None]:
+    repair_messages = [
+        {
+            "role": "system",
+            "content": (
+                "Convert the previous model output into exactly one JSON action object. "
+                "Return no markdown and no explanation. Valid actions are list_files, "
+                "read_file, run_command, checkpoint, write_file, replace_text, apply_patch, "
+                "list_checkpoints, rollback, and final."
+            ),
+        },
+        {
+            "role": "user",
+            "content": (
+                "Original user request:\n"
+                + prompt
+                + "\n\nPrevious model output:\n"
+                + raw_output[:4000]
+                + "\n\nReturn exactly one JSON action object now."
+            ),
+        },
+    ]
+    repaired, input_tokens, output_tokens, _ = complete(
+        provider=provider,
+        model=model,
+        base_url=str(base_url) if base_url else None,
+        messages=repair_messages,
+        response_format={"type": "json_object"},
+        temperature=temperature,
+        max_output_tokens=256,
+        request_timeout_seconds=request_timeout_seconds,
+    )
+    return parse_action(repaired), repaired, input_tokens, output_tokens
 
 
 def write_agent_report(
@@ -146,6 +279,7 @@ def exec_once(args: argparse.Namespace) -> None:
     model = args.model or str(config.get("model") or "deepseek-r1:8b")
     base_url = args.base_url or config.get("base_url")
     max_output_tokens = args.max_output_tokens or int(config.get("max_output_tokens") or 512)
+    request_timeout_seconds = float(config.get("request_timeout_seconds") or 120)
     session_root = workspace / str(config.get("sessions_dir") or "sessions")
     report_root = workspace / str(config.get("reports_dir") or "reports/whale")
     run_id = utc_id()
@@ -165,6 +299,7 @@ def exec_once(args: argparse.Namespace) -> None:
         messages=messages,
         temperature=args.temperature,
         max_output_tokens=max_output_tokens,
+        request_timeout_seconds=request_timeout_seconds,
     )
     latency_ms = int((time.perf_counter() - started) * 1000)
     session.append(
@@ -201,6 +336,7 @@ def agent_loop(args: argparse.Namespace) -> None:
     model = args.model or str(config.get("model") or "deepseek-r1:8b")
     base_url = args.base_url or config.get("base_url")
     max_output_tokens = args.max_output_tokens or int(config.get("max_output_tokens") or 512)
+    request_timeout_seconds = float(config.get("request_timeout_seconds") or 120)
     max_turns = args.max_turns or 4
     session_root = workspace / str(config.get("sessions_dir") or "sessions")
     report_root = workspace / str(config.get("reports_dir") or "reports/whale")
@@ -230,11 +366,37 @@ def agent_loop(args: argparse.Namespace) -> None:
             response_format={"type": "json_object"},
             temperature=args.temperature,
             max_output_tokens=max_output_tokens,
+            request_timeout_seconds=request_timeout_seconds,
         )
         latency_ms = int((time.perf_counter() - started) * 1000)
         resolved_provider = resolved.provider
         resolved_model = resolved.model
         action_obj = parse_action(output)
+        repair_output = ""
+        if action_obj is None:
+            try:
+                repaired_obj, repaired_output, repair_input_tokens, repair_output_tokens = repair_action_output(
+                    provider=provider,
+                    model=model,
+                    base_url=base_url,
+                    prompt=args.prompt,
+                    raw_output=output,
+                    temperature=args.temperature,
+                    request_timeout_seconds=request_timeout_seconds,
+                )
+            except Exception as exc:
+                repaired_obj = None
+                repaired_output = f"REPAIR_ERROR: {type(exc).__name__}: {exc}"
+                repair_input_tokens = None
+                repair_output_tokens = None
+            if repaired_obj is not None:
+                repair_output = repaired_output
+                action_obj = repaired_obj
+                input_tokens = repair_input_tokens
+                output_tokens = repair_output_tokens
+                output = repaired_output
+            else:
+                action_obj = infer_read_only_action(args.prompt, output + "\n" + repaired_output)
         action = str(action_obj.get("action")) if action_obj else "raw"
         args_obj = action_obj.get("args") if action_obj else {}
         if not isinstance(args_obj, dict):
@@ -247,6 +409,8 @@ def agent_loop(args: argparse.Namespace) -> None:
             "output_tokens": output_tokens,
             "output": output,
         }
+        if repair_output:
+            turn["repaired"] = True
 
         if action == "final":
             final_answer = str(args_obj.get("answer") or output)
@@ -302,13 +466,24 @@ def doctor(args: argparse.Namespace) -> None:
     workspace = Path(args.workspace).resolve()
     written = write_default_project_files(workspace)
     config = load_project_config(workspace)
+    provider = str(config.get("provider") or "ollama")
+    model = str(config.get("model") or "deepseek-r1:8b")
+    checks = collect_doctor_checks(workspace, config)
     console.print("Whale Harness doctor")
     console.print(f"- Workspace: {workspace}")
-    console.print(f"- Provider: {config.get('provider', 'ollama')}")
-    console.print(f"- Model: {config.get('model', 'deepseek-r1:8b')}")
+    console.print(f"- Provider: {provider}")
+    console.print(f"- Model: {model}")
     console.print(f"- Project files created: {len(written)}")
     for path in written:
         console.print(f"  - {path}")
+    console.print("\nChecks")
+    for check in checks:
+        marker = "[green]ok[/green]" if check["ok"] else "[red]fail[/red]"
+        console.print(f"- {marker} {check['label']}: {check['detail']}")
+
+    failed = [check for check in checks if not check["ok"]]
+    if failed and args.strict:
+        sys.exit(1)
 
 
 def main() -> None:
@@ -317,6 +492,7 @@ def main() -> None:
 
     doctor_parser = subparsers.add_parser("doctor", help="Create/check .whale project harness files.")
     doctor_parser.add_argument("--workspace", default=".")
+    doctor_parser.add_argument("--strict", action="store_true", help="Exit non-zero when a required check fails.")
     doctor_parser.set_defaults(func=doctor)
 
     exec_parser = subparsers.add_parser("exec", help="Run one headless model turn and persist evidence.")
