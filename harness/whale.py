@@ -14,6 +14,7 @@ from pathlib import Path
 from rich.console import Console
 
 from harness.client import complete
+from harness.models import LOCAL_MODEL_PROFILES, profile_by_name, recommended_profile
 from harness.runtime import build_agent_loop_prompt, build_system_prompt, write_default_project_files
 from harness.session import SessionLog, utc_id
 from harness.tools import dispatch_tool
@@ -89,6 +90,15 @@ def collect_doctor_checks(workspace: Path, config: dict[str, object]) -> list[di
                 "installed" if model in names else f"run: ollama pull {model}",
             )
         )
+        recommended = recommended_profile(names, role="tool-caller")
+        if recommended:
+            checks.append(
+                check_status(
+                    True,
+                    "recommended tool profile",
+                    f"{recommended.name} -> {recommended.model}",
+                )
+            )
     elif provider == "deepseek":
         api_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
         checks.append(check_status(bool(api_key), "DEEPSEEK_API_KEY", "set" if api_key else "missing"))
@@ -96,6 +106,20 @@ def collect_doctor_checks(workspace: Path, config: dict[str, object]) -> list[di
         checks.append(check_status(True, f"provider {provider}", "custom OpenAI-compatible endpoint"))
 
     return checks
+
+
+def resolve_model_profile(args: argparse.Namespace, config: dict[str, object]) -> tuple[str, str]:
+    provider = args.provider or str(config.get("provider") or "ollama")
+    model = args.model or str(config.get("model") or "deepseek-r1:8b")
+    profile_name = getattr(args, "profile", None)
+    if profile_name:
+        profile = profile_by_name(profile_name)
+        if profile is None:
+            known = ", ".join(profile.name for profile in LOCAL_MODEL_PROFILES)
+            raise SystemExit(f"Unknown model profile {profile_name!r}. Known profiles: {known}.")
+        provider = args.provider or profile.provider
+        model = args.model or profile.model
+    return provider, model
 
 
 def write_markdown_report(
@@ -275,8 +299,7 @@ def write_agent_report(
 def exec_once(args: argparse.Namespace) -> None:
     workspace = Path(args.workspace).resolve()
     config = load_project_config(workspace)
-    provider = args.provider or str(config.get("provider") or "ollama")
-    model = args.model or str(config.get("model") or "deepseek-r1:8b")
+    provider, model = resolve_model_profile(args, config)
     base_url = args.base_url or config.get("base_url")
     max_output_tokens = args.max_output_tokens or int(config.get("max_output_tokens") or 512)
     request_timeout_seconds = float(config.get("request_timeout_seconds") or 120)
@@ -332,8 +355,7 @@ def exec_once(args: argparse.Namespace) -> None:
 def agent_loop(args: argparse.Namespace) -> None:
     workspace = Path(args.workspace).resolve()
     config = load_project_config(workspace)
-    provider = args.provider or str(config.get("provider") or "ollama")
-    model = args.model or str(config.get("model") or "deepseek-r1:8b")
+    provider, model = resolve_model_profile(args, config)
     base_url = args.base_url or config.get("base_url")
     max_output_tokens = args.max_output_tokens or int(config.get("max_output_tokens") or 512)
     request_timeout_seconds = float(config.get("request_timeout_seconds") or 120)
@@ -480,6 +502,9 @@ def doctor(args: argparse.Namespace) -> None:
     for check in checks:
         marker = "[green]ok[/green]" if check["ok"] else "[red]fail[/red]"
         console.print(f"- {marker} {check['label']}: {check['detail']}")
+    console.print("\nLocal model profiles")
+    for profile in LOCAL_MODEL_PROFILES:
+        console.print(f"- {profile.name}: {profile.model} ({profile.role})")
 
     failed = [check for check in checks if not check["ok"]]
     if failed and args.strict:
@@ -500,6 +525,7 @@ def main() -> None:
     exec_parser.add_argument("--workspace", default=".")
     exec_parser.add_argument("--provider", default=None)
     exec_parser.add_argument("--model", default=None)
+    exec_parser.add_argument("--profile", default=None, help="Use a named local model profile.")
     exec_parser.add_argument("--base-url", default=None)
     exec_parser.add_argument("--temperature", type=float, default=None)
     exec_parser.add_argument("--max-output-tokens", type=int, default=None)
@@ -511,6 +537,7 @@ def main() -> None:
     agent_parser.add_argument("--workspace", default=".")
     agent_parser.add_argument("--provider", default=None)
     agent_parser.add_argument("--model", default=None)
+    agent_parser.add_argument("--profile", default=None, help="Use a named local model profile.")
     agent_parser.add_argument("--base-url", default=None)
     agent_parser.add_argument("--temperature", type=float, default=None)
     agent_parser.add_argument("--max-output-tokens", type=int, default=None)

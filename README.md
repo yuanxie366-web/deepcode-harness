@@ -53,18 +53,26 @@ Run one Claude Code-style agent loop:
 
 ```bash
 python -m harness.whale doctor --workspace . --strict
-python -m harness.whale agent --workspace . --max-turns 4 --max-output-tokens 768 \
+python -m harness.whale agent --workspace . --profile tool-caller --max-turns 4 --max-output-tokens 512 \
   "Inspect this repository, create a checkpoint, and explain the safest first improvement."
 ```
 
 `doctor` checks the local harness files, Git, Ollama, the Ollama HTTP server, and whether the configured DeepSeek model is installed.
+
+Local model profiles:
+
+- `reasoning-core`: `deepseek-r1:8b` for reasoning-heavy analysis.
+- `tool-caller`: `gemma3:4b` for compact JSON actions in the harness loop.
+- `balanced-local`: `qwen3:8b` for general local coding assistance.
+
+The default config keeps DeepSeek as the open reasoning core, while `--profile tool-caller` is recommended for the stricter JSON tool loop.
 
 Run a focused benchmark task:
 
 ```bash
 python -m harness.runner \
   --provider ollama \
-  --model deepseek-r1:8b \
+  --model gemma3:4b \
   --tasks tasks/code_agent.jsonl \
   --task-id repo_triage_001 \
   --max-output-tokens 512 \
